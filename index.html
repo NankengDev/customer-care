@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Customer Support</title>
+<meta name="theme-color" content="#1f3a5f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<style>
+:root{--bg:#f0f3f6;--card:#fff;--ink:#1c2733;--mut:#5d6b79;--line:#d6dde4;--pri:#1f3a5f;--acc:#0e7c86;--bot:#e8eef4;--usr:#0e7c86}
+@media(prefers-color-scheme:dark){:root{--bg:#10161c;--card:#18212a;--ink:#e6edf3;--mut:#93a1ae;--line:#2b3844;--pri:#0f2238;--acc:#4cc2cd;--bot:#222d38;--usr:#23838d;color-scheme:dark}}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 "Segoe UI",system-ui,sans-serif;display:flex;justify-content:center}
+.app{width:100%;max-width:720px;height:100%;height:100dvh;display:flex;flex-direction:column;background:var(--card);padding-top:env(safe-area-inset-top,0px)}
+header{background:var(--pri);color:#fff;padding:12px 14px;display:flex;align-items:center;gap:12px}
+.av{width:42px;height:42px;border-radius:50%;background:var(--acc);display:grid;place-items:center;font-weight:700;font-size:1.2rem;flex:none}
+header div.t{flex:1;min-width:0}header b{display:block}header small{opacity:.85}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#4ade80;margin-right:4px}
+header nav{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+header nav a,header nav button{color:#fff;background:rgba(255,255,255,.14);border:0;border-radius:8px;padding:6px 10px;font:inherit;font-size:.85rem;cursor:pointer;text-decoration:none}
+.demo{background:#fff4d6;color:#5a4300;font-size:.82rem;padding:6px 14px}
+@media(prefers-color-scheme:dark){.demo{background:#3a3014;color:#f3d98a}}
+#log{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column}
+.m{max-width:86%;padding:10px 13px;border-radius:14px;margin:5px 0;overflow-wrap:anywhere}
+.a{background:var(--bot);border-bottom-left-radius:4px;align-self:flex-start}
+.a a{color:var(--acc)}
+.u{background:var(--usr);color:#fff;border-bottom-right-radius:4px;align-self:flex-end}
+.dots i{display:inline-block;width:7px;height:7px;margin:0 2px;border-radius:50%;background:var(--mut);animation:b 1s infinite}
+.dots i:nth-child(2){animation-delay:.2s}.dots i:nth-child(3){animation-delay:.4s}@keyframes b{50%{opacity:.25}}
+#chips{display:flex;flex-wrap:wrap;gap:8px;padding:0 14px 10px}
+#chips button{background:none;color:var(--acc);border:1.5px solid var(--acc);border-radius:20px;padding:7px 14px;font:inherit;font-size:.9rem;cursor:pointer}
+#chips button:hover{background:var(--acc);color:#fff}
+form{display:flex;gap:8px;padding:10px 14px calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line)}
+form input{flex:1;min-width:0;padding:12px 14px;border:1px solid var(--line);border-radius:22px;font:inherit;background:var(--card);color:var(--ink)}
+form button{border:0;background:var(--acc);color:#fff;border-radius:22px;padding:0 20px;font:inherit;font-weight:600;cursor:pointer}
+:focus-visible{outline:3px solid #1a5fb4;outline-offset:2px}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="av" id="av"></div>
+    <div class="t"><b id="shop"></b><small><span class="dot"></span><span id="agent"></span> · Customer Service</small></div>
+    <nav><a id="pol" target="_blank" rel="noopener">Refund policy</a><button id="save" type="button">Save chat</button><button id="inst" type="button" hidden>Install</button></nav>
+  </header>
+  <div class="demo" id="demo" hidden>Demo mode: sample orders only. Try ORD-10001 to ORD-10007.</div>
+  <div id="log" aria-live="polite"></div>
+  <div id="chips"></div>
+  <form id="f"><input id="in" placeholder="Type your message…" autocomplete="off" aria-label="Message"><button>Send</button></form>
+</div>
+
+<script>
+/*ENGINE*/
+// ====== SETTINGS: edit this block for your shop ======
+const CONFIG={
+  shop:"YourShop", agent:"Alex", currency:"$",
+  refundPolicyUrl:"https://your-shop.example.com/refund-policy", // <-- put your real refund policy link here
+  trackingApiUrl:"",            // e.g. "https://api.your-shop.com/track" -> called as GET ?order=ORD-10001
+  mapOrder:r=>r,                // adapt your API's JSON to the shape described in README.md
+  onDecision:rec=>{},           // hook: issue refund / create ticket in your back office
+  returnWindowDays:30, lateRefundAfterDays:7, deliveredWaitDays:2,
+  refundWithoutReturnUnder:20, returnShippingFee:5.99, escalateAbove:500,
+  nonReturnable:["perishable","digital","final_sale"]
+};
+// ====== Sample data (used only when trackingApiUrl is empty) ======
+const D=86400000, ago=n=>new Date(Date.now()-n*D).toISOString();
+const MOCK={
+"ORD-10001":{status:"in_transit",carrier:"FastShip",tracking:"FS884412",location:"Regional Sorting Center, Memphis, TN",eta:ago(-2),items:[{name:"Wireless Headphones",price:79.99,qty:1}]},
+"ORD-10002":{status:"delivered",deliveredAt:ago(5),items:[{name:"Countertop Blender",price:59,qty:1},{name:"Phone Case",price:12.99,qty:1}]},
+"ORD-10003":{status:"processing",eta:ago(-5),items:[{name:"Running Shoes",price:89.5,qty:1}]},
+"ORD-10004":{status:"in_transit",carrier:"FastShip",tracking:"FS771209",location:"Held at Distribution Hub, Dallas, TX",eta:ago(10),items:[{name:"Office Chair",price:149,qty:1}]},
+"ORD-10005":{status:"delivered",deliveredAt:ago(45),items:[{name:"Desk Lamp",price:34,qty:1}]},
+"ORD-10006":{status:"delivered",deliveredAt:ago(4),items:[{name:"Laptop 14-inch",price:1199,qty:1}]},
+"ORD-10007":{status:"delivered",deliveredAt:ago(3),items:[{name:"Gourmet Coffee Beans",price:24,qty:1,type:"perishable"}]}
+};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const $m=n=>CONFIG.currency+n.toFixed(2);
+const daysSince=iso=>Math.floor((Date.now()-new Date(iso))/D);
+const fmtD=iso=>new Date(iso).toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"});
+
+// ====== Decision engine: applies the refund policy rules ======
+function decide(o,it,r){
+  const C=CONFIG,W=C.returnWindowDays,items=it?[it]:o.items;
+  const amt=items.reduce((s,i)=>s+i.price*i.qty,0), what=it?esc(it.name):"your order";
+  const dl=o.status==="delivered"?daysSince(o.deliveredAt):null;
+  const late=o.status==="in_transit"?daysSince(o.eta):null;
+  const ok=(...m)=>({out:"ok",m,amt}), no=(...m)=>({out:"no",m,amt}), info=(...m)=>({out:"info",m,amt});
+  if(o.status==="processing"&&r==="changed_mind")r="cancel";
+  if(o.status==="delivered"&&r==="cancel")r="changed_mind";
+  let res;
+  if(r==="cancel"){
+    res=o.status==="processing"
+      ?ok(`I've <b>cancelled ${what}</b> before it shipped, at no charge. A full refund of <b>${$m(amt)}</b> will go back to your original payment method within 3 to 5 business days.`)
+      :info(`I'm sorry, ${what} has already shipped, so I can't cancel it now. You can refuse the delivery or return it within ${W} days of receiving it.`);
+  }else if(r==="not_arrived"){
+    if(o.status==="processing")res=info(`Your order hasn't shipped yet, so nothing is late. It's expected by <b>${fmtD(o.eta)}</b>. I can cancel it for you if you'd prefer.`);
+    else if(o.status==="in_transit"){
+      if(late<=0)res=info(`Good news: your package is still on schedule and expected by <b>${fmtD(o.eta)}</b>. It was last scanned at <b>${esc(o.location)}</b>.`);
+      else if(late<=C.lateRefundAfterDays)res=info(`I'm sorry, your package is <b>${late} day(s)</b> past its estimated delivery date. Please allow until <b>${fmtD(new Date(+new Date(o.eta)+C.lateRefundAfterDays*D))}</b>. If it hasn't arrived by then, contact me and I'll arrange a full refund or a replacement.`);
+      else res=ok(`I'm so sorry, your package is <b>${late} days</b> late, which is more than our ${C.lateRefundAfterDays}-day limit. I've approved a <b>full refund of ${$m(amt)}</b> (or a free replacement if you prefer). The refund reaches your original payment method within 3 to 5 business days.`);
+    }else if(dl<=C.deliveredWaitDays)res=info(`I understand how worrying that is. The carrier marked your order delivered ${dl} day(s) ago. Please check with neighbors and around your property, as packages are sometimes left in a safe place. If it still isn't found within ${C.deliveredWaitDays} days of delivery, come back and I'll refund or replace it.`);
+    else if(dl<=W)res=ok(`I'm sorry about this. I've opened an investigation with the carrier and approved a <b>full refund of ${$m(amt)}</b> or a replacement, whichever you prefer.`);
+    else res=no(`I'm sorry, this order was delivered ${dl} days ago, which is outside our ${W}-day window for missing-package claims.`);
+  }else if(r==="damaged"||r==="wrong"){
+    const lbl=r==="wrong"?"the wrong item":"damaged or defective";
+    if(dl===null)res=info(`${what} hasn't been delivered yet. If it arrives ${lbl}, contact me within ${W} days of delivery and I'll make it right.`);
+    else if(dl>W)res=no(`I'm sorry, ${what} was delivered ${dl} days ago, which is outside our ${W}-day window for ${lbl} items. If it's defective, the manufacturer's warranty may still cover it.`);
+    else if(amt<C.refundWithoutReturnUnder)res=ok(`I'm so sorry about that. I've issued a <b>full refund of ${$m(amt)}</b> for ${what}. There's no need to send it back. It will reach your original payment method within 3 to 5 business days.`);
+    else res=ok(`I'm so sorry about that. I've approved a <b>free return</b> for ${what} and sent a prepaid return label to your email. Once the carrier scans it, you can choose a <b>full refund of ${$m(amt)}</b> or a replacement.`);
+  }else if(r==="changed_mind"){
+    if(dl===null)res=info(`${what} hasn't been delivered yet. Once it arrives you can return it within ${W} days if it's unused and in its original packaging.`);
+    else if(items.some(i=>C.nonReturnable.includes(i.type)))res=no(`I'm sorry, ${what} falls into a category we can't accept back for a change of mind (perishable, digital, or final-sale items).`);
+    else if(dl>W)res=no(`I'm sorry, ${what} was delivered ${dl} days ago, which is outside our ${W}-day return window.`);
+    else{const net=Math.max(0,amt-C.returnShippingFee);res=ok(`No problem, I've approved the return of ${what}. Please send it back unused, in its original packaging, within ${W-dl} more day(s). Once we receive it, you'll be refunded <b>${$m(net)}</b> (${$m(amt)} minus ${$m(C.returnShippingFee)} return shipping) to your original payment method within 3 to 5 business days.`);}
+  }else res=info("I'll need a specialist to look at this one.");
+  if(res.out==="ok"&&r!=="cancel"&&amt>C.escalateAbove)
+    return {out:"esc",amt,m:[`Thank you for your patience. Your claim qualifies under our policy, but because the amount (${$m(amt)}) is above ${$m(C.escalateAbove)}, a senior specialist needs to approve it. I've sent them everything, and they'll contact you within 1 business day.`]};
+  return res;
+}
+/*END*/
+
+// ====== Chat UI ======
+const el=id=>document.getElementById(id), log=el("log"), T=[], S={order:null,next:null,reason:null};
+let busy=false;
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const ticket=()=>"CS-"+Math.random().toString(36).slice(2,8).toUpperCase();
+const polLink=`<a href="${esc(CONFIG.refundPolicyUrl)}" target="_blank" rel="noopener">Read our Refund Policy</a>`;
+function bubble(html,who){const d=document.createElement("div");d.className="m "+who;d.innerHTML=html;log.appendChild(d);log.scrollTop=log.scrollHeight;return d;}
+function chips(l){const c=el("chips");c.innerHTML="";l.forEach(([t,k])=>{const b=document.createElement("button");b.type="button";b.textContent=t;b.onclick=()=>user(t,k);c.appendChild(b);});}
+async function say(...m){chips([]);for(const x of m){const t=bubble('<span class="dots"><i></i><i></i><i></i></span>',"a");await wait(450+Math.min(x.length*5,800));t.innerHTML=x;log.scrollTop=log.scrollHeight;T.push("Agent: "+t.textContent);}}
+const more=()=>chips([["Track my order","track"],["Return / refund","reason:changed_mind"],["Another order","new"],["No, that's all","done"]]);
+const menuChips=()=>chips([["Where is my order?","track"],["Return / refund","reason:changed_mind"],["Item damaged","reason:damaged"],["Wrong item","reason:wrong"],["Not arrived","reason:not_arrived"],["Cancel order","reason:cancel"],["Speak to a specialist","human"]]);
+
+async function fetchOrder(id){
+  if(CONFIG.trackingApiUrl){
+    const r=await fetch(CONFIG.trackingApiUrl+"?order="+encodeURIComponent(id));
+    if(r.status===404)return null; if(!r.ok)throw new Error("api");
+    return {id,...CONFIG.mapOrder(await r.json())};
+  }
+  return MOCK[id]?{id,...MOCK[id]}:null;
+}
+const findId=t=>{const m=t.match(/\b(?:ord[-\s]?)?(\d{5,12})\b/i);return m?"ORD-"+m[1]:null;};
+function classify(t){const L=t.toLowerCase();
+  if(/human|agent|person|representative|manager|speak to|specialist/.test(L))return"human";
+  if(/polic/.test(L))return"policy";
+  if(/damag|broken|defect|crack|faulty|not working|doesn.t work/.test(L))return"reason:damaged";
+  if(/wrong|different item|incorrect/.test(L))return"reason:wrong";
+  if(/not (arrive|receiv|deliver)|never (arrive|came|got)|missing|lost|haven.t (received|got)|late|delay/.test(L))return"reason:not_arrived";
+  if(/cancel/.test(L))return"reason:cancel";
+  if(/refund|return|money back|changed my mind|don.t (want|need)|send back/.test(L))return"reason:changed_mind";
+  if(/where|track|status|locat|when will|eta|arriv/.test(L))return"track";
+  if(/^(no\b|nope|thanks?|thank you|that.s all|bye|nothing)/.test(L))return"done";
+  return"unknown";}
+
+async function user(text,key){
+  if(busy)return; bubble(esc(text),"u"); T.push("Customer: "+text); busy=true;
+  try{const id=key?null:findId(text); if(id)await lookup(id,classify(text)); else await route(key||classify(text));}
+  catch(e){await say("I'm sorry, something went wrong on my side. Please try again or ask for a specialist.");chips([["Speak to a specialist","human"]]);}
+  busy=false; el("in").focus();
+}
+async function lookup(id,k){
+  await say("Thank you. Let me look that up for you, one moment please.");
+  let o; try{o=await fetchOrder(id);}catch(e){await say("I'm sorry, I'm having trouble reaching our tracking system right now. Please try again in a few minutes, or I can connect you with a specialist.");return chips([["Speak to a specialist","human"]]);}
+  if(!o){await say(`I couldn't find an order with the number <b>${esc(id)}</b>. Could you please double-check it in your confirmation email and send it again?`);return;}
+  S.order=o; await showTracking();
+  const n=S.next&&S.next!=="unknown"?S.next:(k!=="unknown"?k:null); S.next=null;
+  if(n&&n!=="track")return route(n); await say("How can I help you with this order today?"); menuChips();
+}
+async function showTracking(){
+  const o=S.order, st={processing:"Being prepared",in_transit:"In transit",delivered:"Delivered"}[o.status]||esc(o.status);
+  let h=`Here's the latest on order <b>${esc(o.id)}</b>:<br>📦 <b>Status:</b> ${st}`;
+  if(o.status==="in_transit")h+=`<br>📍 <b>Current location:</b> ${esc(o.location)}<br>🚚 <b>Carrier:</b> ${esc(o.carrier)} (${esc(o.tracking)})<br>🗓 <b>Estimated delivery:</b> ${fmtD(o.eta)}${daysSince(o.eta)>0?" (delayed)":""}`;
+  if(o.status==="processing")h+=`<br>🗓 <b>Estimated delivery:</b> ${fmtD(o.eta)}`;
+  if(o.status==="delivered")h+=`<br>📍 <b>Delivered:</b> ${fmtD(o.deliveredAt)}`;
+  h+=`<br>🛍 <b>Items:</b> ${o.items.map(i=>`${esc(i.name)} × ${i.qty}`).join(", ")}`;
+  await say(h);
+}
+async function route(key){
+  if(key==="human")return escalate();
+  if(key==="policy")return policy();
+  if(key==="done")return close();
+  if(key==="new"){S.order=null;S.next=null;return say("Of course. What's the order number?");}
+  if(key.startsWith("csat:")){
+    await say(key==="csat:yes"?`Wonderful! Thank you for shopping with ${esc(CONFIG.shop)}. Have a great day!`:"I'm sorry I couldn't fully resolve this today. I've flagged this conversation for follow-up. Would you like to speak with a specialist?");
+    return key==="csat:no"?chips([["Yes, please","human"]]):chips([]);}
+  if(!S.order){S.next=key;return say("I'd be happy to help with that. May I please have your <b>order number</b>? You'll find it in your confirmation email (for example ORD-10001).");}
+  if(key==="track"){await showTracking();return more();}
+  if(key.startsWith("reason:")){
+    S.reason=key.slice(7); const its=S.order.items;
+    if(its.length>1&&["damaged","wrong","changed_mind"].includes(S.reason)){
+      await say("Thanks for letting me know. Which item is this about?");
+      return chips([...its.map((i,n)=>[i.name,"item:"+n]),["Entire order","item:all"]]);}
+    return resolve(its.length===1?its[0]:null);}
+  if(key.startsWith("item:")){const n=key.slice(5);return resolve(n==="all"?null:S.order.items[+n]);}
+  await say("I want to make sure I help you correctly. Please choose an option below, or tell me a little more.");menuChips();
+}
+async function resolve(it){
+  const r=decide(S.order,it,S.reason), t=ticket(); const m=[...r.m];
+  if(r.out!=="info"){m[m.length-1]+=`<br><br>Case reference: <b>${t}</b><br>📄 ${polLink}`;
+    const rec={ticket:t,order:S.order.id,item:it?it.name:"entire order",reason:S.reason,outcome:r.out,amount:r.amt,time:new Date().toISOString()};
+    try{const L=JSON.parse(localStorage.getItem("claims")||"[]");L.push(rec);localStorage.setItem("claims",JSON.stringify(L));}catch(e){}
+    try{CONFIG.onDecision(rec);}catch(e){}}
+  await say(...m);
+  if(r.out==="no"){await say("I understand this isn't the answer you were hoping for, and I'm sorry. Would you like a senior specialist to review your case?");
+    return chips([["Yes, please review","human"],["No, that's fine","done"],["Another order","new"]]);}
+  await say("Is there anything else I can help you with today?"); more();
+}
+async function escalate(){
+  const t=ticket();
+  await say(`I understand. I'll connect you with a senior specialist and pass on a summary of this conversation so you won't need to repeat yourself. Your case reference is <b>${t}</b>, and they'll contact you within 1 business day.`,"Is there anything else I can help you with today?");more();
+}
+async function policy(){
+  const C=CONFIG;
+  await say(`Here's a summary of our Refund Policy:<br>• <b>${C.returnWindowDays}-day returns</b> on most items (unused, original packaging).<br>• Damaged, defective or wrong items: free return, then a full refund or replacement.<br>• Late orders: full refund when more than ${C.lateRefundAfterDays} days past the estimated delivery date.<br>• Change of mind: refund minus ${$m(C.returnShippingFee)} return shipping. Perishable, digital and final-sale items can't be returned.<br>• Orders that haven't shipped can be cancelled for free.<br>• Refunds go to your original payment method within 3 to 5 business days.<br>📄 ${polLink}`,"Is there anything else I can help you with today?");more();
+}
+async function close(){await say(`Thank you for contacting ${esc(CONFIG.shop)} Customer Service. Was I able to resolve your issue today?`);chips([["Yes","csat:yes"],["No","csat:no"]]);}
+
+// ====== Start-up ======
+el("shop").textContent=CONFIG.shop; el("agent").textContent=CONFIG.agent; el("av").textContent=CONFIG.agent[0];
+el("pol").href=CONFIG.refundPolicyUrl; el("demo").hidden=!!CONFIG.trackingApiUrl;
+el("f").onsubmit=e=>{e.preventDefault();const v=el("in").value.trim();if(v){el("in").value="";user(v);}};
+el("save").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([T.join("\n\n")],{type:"text/plain"}));a.download="support-chat.txt";document.body.appendChild(a);a.click();a.remove();};
+let dp=null;window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();dp=e;el("inst").hidden=false;});
+el("inst").onclick=()=>{if(dp){dp.prompt();dp.userChoice.then(()=>{dp=null;el("inst").hidden=true;});}};
+if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
+busy=true;
+say(`Hello! Thank you for contacting ${esc(CONFIG.shop)} Customer Service. My name is ${esc(CONFIG.agent)}, and I'm happy to help today.`,"May I please have your <b>order number</b>? You can find it in your order confirmation email.")
+ .then(()=>{chips([["Track my order","track"],["Return / refund","reason:changed_mind"],["Refund policy","policy"]]);busy=false;});
+</script>
+</body>
+</html>
